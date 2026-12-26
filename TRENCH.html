@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TRENCH · Rarity Dive</title>
+<style>
+  :root {
+    --bg: #040d1a; --card: #0b172a; --accent: #38bdf8;
+    --gold: #fbbf24; --green: #34d399; --text: #f1f5f9; --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+  body {
+    background: radial-gradient(circle at top, #0c2744, var(--bg));
+    color: var(--text); min-height: 100vh; display: flex;
+    align-items: center; justify-content: center; padding: 14px;
+  }
+  .card {
+    width: 100%; max-width: 480px; background: var(--card);
+    border: 1px solid rgba(56,189,248,0.25); border-radius: 18px;
+    padding: 22px; box-shadow: 0 20px 40px rgba(0,0,0,0.6);
+  }
+  header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-bottom: 12px; margin-bottom: 16px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+  .logo { font-weight: 800; letter-spacing: 1.5px; color: var(--accent); font-size: 1.15rem; }
+  .badge { font-size: 0.75rem; padding: 3px 10px; border-radius: 99px; background: rgba(56,189,248,0.15); color: var(--accent); }
+  .hud { display: flex; justify-content: space-between; font-size: 0.9rem; color: var(--muted); margin-bottom: 10px; }
+  .hud b { color: var(--text); }
+  .bar-bg { height: 6px; background: rgba(255,255,255,0.1); border-radius: 99px; overflow: hidden; margin-bottom: 18px; }
+  .bar { height: 100%; width: 100%; background: var(--accent); transition: width 0.1s linear; }
+  .prompt { font-size: 1.35rem; font-weight: 700; text-align: center; margin: 10px 0 18px; }
+  .row { display: flex; gap: 8px; margin-bottom: 10px; }
+  input {
+    flex: 1; padding: 11px 13px; border-radius: 10px; border: 1px solid rgba(56,189,248,0.3);
+    background: #030914; color: #fff; font-size: 0.95rem; outline: none; min-width: 0;
+  }
+  input:focus { border-color: var(--accent); }
+  button {
+    padding: 11px 16px; border-radius: 10px; border: none; background: var(--accent);
+    color: #030914; font-weight: 700; cursor: pointer; font-size: 0.92rem; white-space: nowrap;
+  }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-ghost { background: rgba(56,189,248,0.12); color: var(--accent); border: 1px solid rgba(56,189,248,0.25); }
+  .pill {
+    display: inline-block; font-size: 0.8rem; padding: 4px 10px; border-radius: 6px;
+    background: rgba(56,189,248,0.15); color: var(--accent); cursor: pointer; margin-bottom: 10px;
+  }
+  .box {
+    background: rgba(3,9,20,0.78); border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px; padding: 13px; margin-top: 12px;
+  }
+  .lb-item {
+    display: flex; justify-content: space-between; padding: 6px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 0.88rem;
+  }
+  .lb-item:last-child { border-bottom: none; }
+  .hidden { display: none !important; }
+  .center { text-align: center; }
+  .small { font-size: 0.78rem; color: var(--muted); line-height: 1.4; }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <header>
+    <div class="logo">🤿 TRENCH</div>
+    <div class="badge" id="statusBadge">SOLO</div>
+  </header>
+
+  <!-- LOBBY -->
+  <div id="lobbyView">
+    <div class="row">
+      <input id="nameInput" maxlength="14" placeholder="Your Diver Name..." />
+      <button id="soloBtn" onclick="startSolo()">Solo Dive</button>
+    </div>
+
+    <div class="box">
+      <div style="font-size:0.8rem; color:var(--accent); font-weight:700; margin-bottom:8px;">🌐 ONLINE MULTIPLAYER (ADGUARD-SAFE)</div>
+      <div id="mpControls" class="row" style="margin-bottom:0;">
+        <button class="btn-ghost" onclick="initHost()" style="flex:1;">Host Room</button>
+        <button class="btn-ghost" onclick="initGuest()" style="flex:1;">Join Room</button>
+      </div>
+
+      <!-- HOST HANDSHAKE -->
+      <div id="hostPanel" class="hidden" style="margin-top:10px;">
+        <div class="row">
+          <input id="hostOfferBox" readonly placeholder="Generating invite code..." style="font-size:0.75rem;" />
+          <button type="button" onclick="copyText('hostOfferBox', 'hostStatus')">Copy Invite</button>
+        </div>
+        <div class="row" style="margin-bottom:6px;">
+          <input id="hostReplyBox" placeholder="Paste friend's reply code here..." style="font-size:0.75rem;" />
+          <button type="button" onclick="connectHost()">Link</button>
+        </div>
+        <div id="hostStatus" class="small" style="color:var(--green); margin-bottom:8px;"></div>
+        <div id="playerListHost"></div>
+        <button id="launchBtn" onclick="launchMultiplayer()" style="width:100%; margin-top:8px; background:var(--green);">Start Multiplayer Dive</button>
+      </div>
+
+      <!-- GUEST HANDSHAKE -->
+      <div id="guestPanel" class="hidden" style="margin-top:10px;">
+        <div class="row">
+          <input id="guestOfferBox" placeholder="Paste host's invite code here..." style="font-size:0.75rem;" />
+          <button type="button" onclick="connectGuest()">Generate Reply</button>
+        </div>
+        <div class="row" style="margin-bottom:6px;">
+          <input id="guestReplyBox" readonly placeholder="Reply code appears here..." style="font-size:0.75rem;" />
+          <button type="button" onclick="copyText('guestReplyBox', 'guestStatus')">Copy Reply</button>
+        </div>
+        <div id="guestStatus" class="small" style="color:var(--accent);"></div>
+      </div>
+    </div>
+
+    <div class="box">
+      <div style="font-size:0.8rem; color:var(--gold); font-weight:700; margin-bottom:6px;">🏆 TOP DIVERS</div>
+      <div id="leaderboardList"></div>
+    </div>
+  </div>
+
+  <!-- GAME -->
+  <div id="gameView" class="hidden">
+    <div class="hud">
+      <span>DIVE <b id="roundNum">1</b>/7</span>
+      <span>DEPTH <b id="depthScore">0</b> m</span>
+    </div>
+    <div class="bar-bg"><div class="bar" id="timerBar"></div></div>
+
+    <div style="font-size:0.75rem; color:var(--muted); text-align:center;">NAME A...</div>
+    <div class="prompt" id="promptText">Loading...</div>
+
+    <form onsubmit="submitAnswer(event)">
+      <div class="row">
+        <input id="answerInput" placeholder="Type answer & press Enter..." autocomplete="off" />
+        <button type="submit" id="diveBtn">Dive</button>
+      </div>
+    </form>
+    <div id="autoPill" class="pill hidden" onclick="acceptSuggestion()"></div>
+
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <button type="button" class="btn-ghost" id="sonarBtn" onclick="useSonar()" style="padding:6px 12px; font-size:0.8rem;">📡 Sonar (1)</button>
+      <span id="hintMsg" style="font-size:0.8rem; color:var(--gold);"></span>
+    </div>
+
+    <div id="feedbackBox" class="box center hidden">
+      <div id="tierText" style="font-weight:800; font-size:1.2rem;"></div>
+      <div id="gainedText" style="color:var(--accent); font-weight:700; margin:4px 0;"></div>
+      <div id="noteText" style="font-size:0.82rem; color:var(--muted); margin-bottom:12px;"></div>
+      <button onclick="nextRound()" style="width:100%;">Next Depth (Press Enter) →</button>
+    </div>
+
+    <div id="liveScoresBox" class="box hidden">
+      <div style="font-size:0.75rem; color:var(--muted); margin-bottom:4px;">LIVE ROOM STANDINGS</div>
+      <div id="liveScoresList"></div>
+    </div>
+  </div>
+
+  <!-- END -->
+  <div id="endView" class="hidden center">
+    <div style="font-size:0.8rem; color:var(--muted);">FINAL DEPTH</div>
+    <h1 id="finalDepth" style="font-size:2.6rem; color:var(--accent); margin:6px 0;">0 m</h1>
+    <div id="finalRank" style="color:var(--gold); font-weight:700; margin-bottom:14px;"></div>
+    <div id="summaryBox" class="box" style="text-align:left; margin-bottom:14px;"></div>
+    <button onclick="backToLobby()" style="width:100%;">Back to Lobby</button>
+  </div>
+</div>
+
+<script>
+const TOPICS = [
+  {
+    id: "country", keywords: ["country", "nation", "geography"], prompt: "Country in the world",
+    answers: {
+      "usa":100,"united states":100,"canada":100,"france":100,"japan":120,"brazil":120,"australia":120,"italy":120,
+      "spain":120,"germany":120,"india":120,"china":120,"mexico":120,"egypt":200,"peru":300,"chile":300,
+      "iceland":400,"morocco":400,"mongolia":600,"nepal":600,"estonia":750,"bhutan":850,"suriname":850,
+      "kiribati":950,"tuvalu":1000,"nauru":1000,"palau":950,"vanuatu":950,"djibouti":900
+    }
+  },
+  {
+    id: "capital", keywords: ["capital"], prompt: "World capital city",
+    answers: {
+      "london":100,"paris":100,"tokyo":100,"rome":120,"berlin":150,"madrid":150,"washington":150,
+      "ottawa":350,"canberra":400,"oslo":450,"helsinki":550,"reykjavik":650,"kathmandu":750,
+      "ulaanbaatar":900,"thimphu":950,"vaduz":1000,"funafuti":1000
+    }
+  },
+  {
+    id: "ocean", keywords: ["ocean", "sea"], prompt: "Major ocean or sea",
+    answers: {
+      "pacific":100,"pacific ocean":100,"atlantic":100,"atlantic ocean":100,"indian ocean":200,
+      "arctic ocean":250,"mediterranean":350,"mediterranean sea":350,"red sea":450,"black sea":500,
+      "baltic sea":650,"caspian sea":700,"aegean sea":750,"sargasso sea":950,"weddell sea":1000
+    }
+  },
+  {
+    id: "element", keywords: ["element", "periodic", "chemistry"], prompt: "Element on the Periodic Table",
+    answers: {
+      "gold":100,"silver":100,"oxygen":100,"iron":100,"carbon":100,"hydrogen":100,"helium":120,"copper":150,
+      "neon":250,"uranium":300,"titanium":350,"platinum":350,"xenon":600,"gallium":650,"bismuth":750,
+      "iridium":850,"osmium":900,"gadolinium":950,"ytterbium":1000
+    }
+  },
+  {
+    id: "space", keywords: ["planet", "moon", "solar", "space"], prompt: "Planet or moon in our Solar System",
+    answers: {
+      "earth":100,"mars":100,"jupiter":100,"saturn":100,"venus":120,"mercury":150,"neptune":150,"uranus":150,
+      "pluto":200,"europa":500,"titan":500,"ganymede":650,"io":650,"ceres":750,"eris":850,"enceladus":850,"makemake":950
+    }
+  },
+  {
+    id: "body", keywords: ["bone", "organ", "human", "body"], prompt: "Bone or organ in the human body",
+    answers: {
+      "heart":100,"brain":100,"lungs":100,"liver":150,"kidney":150,"skull":120,"femur":250,"tibia":350,
+      "fibula":400,"humerus":400,"clavicle":450,"patella":500,"sternum":500,"scapula":550,"stapes":850,"hyoid":900
+    }
+  },
+  {
+    id: "mammal", keywords: ["mammal", "cat", "animal", "dog", "bear"], prompt: "Wild mammal or big cat",
+    answers: {
+      "lion":100,"tiger":100,"bear":100,"wolf":100,"elephant":100,"zebra":120,"cheetah":150,"leopard":150,
+      "jaguar":200,"gorilla":200,"koala":250,"panda":200,"capybara":450,"platypus":450,"wombat":550,
+      "lynx":550,"ocelot":650,"caracal":750,"quokka":750,"pangolin":800,"okapi":850,"saola":1000
+    }
+  },
+  {
+    id: "bird", keywords: ["bird"], prompt: "Bird species",
+    answers: {
+      "eagle":100,"hawk":120,"owl":120,"penguin":100,"flamingo":150,"ostrich":200,"parrot":150,"crow":150,
+      "peacock":200,"toucan":350,"emu":400,"kiwi":450,"albatross":550,"cassowary":750,"shoebill":850,"kakapo":950
+    }
+  },
+  {
+    id: "sea_animal", keywords: ["fish", "shark", "whale", "marine"], prompt: "Ocean creature",
+    answers: {
+      "shark":100,"whale":100,"dolphin":100,"octopus":150,"jellyfish":150,"crab":120,"lobster":150,
+      "seahorse":250,"stingray":250,"squid":250,"orca":250,"manatee":450,"narwhal":500,"beluga":500,
+      "blobfish":650,"nautilus":800,"coelacanth":900,"vaquita":950
+    }
+  },
+  {
+    id: "videogame", keywords: ["video game", "game", "nintendo", "playstation", "xbox"], prompt: "Famous video game",
+    answers: {
+      "minecraft":100,"fortnite":100,"mario":100,"super mario":100,"zelda":120,"pokemon":100,"tetris":120,
+      "roblox":100,"halo":200,"skyrim":250,"overwatch":250,"elden ring":300,"terraria":350,"portal":400,
+      "undertale":450,"hollow knight":550,"celeste":650,"earthbound":750,"outer wilds":800,"dwarf fortress":950
+    }
+  },
+  {
+    id: "instrument", keywords: ["instrument", "music", "band", "song"], prompt: "Musical instrument",
+    answers: {
+      "guitar":100,"piano":100,"drums":100,"violin":120,"flute":150,"trumpet":150,"saxophone":200,
+      "cello":250,"ukulele":250,"harp":300,"banjo":350,"accordion":450,"oboe":550,"bassoon":650,
+      "sitar":700,"harpsichord":800,"theremin":850,"kalimba":850,"hurdy gurdy":950
+    }
+  },
+  {
+    id: "movie", keywords: ["movie", "film", "oscar", "actor"], prompt: "Acclaimed movie",
+    answers: {
+      "titanic":100,"avatar":100,"star wars":100,"jaws":120,"the godfather":120,"inception":150,
+      "forrest gump":150,"gladiator":200,"oppenheimer":200,"parasite":250,"casablanca":350,
+      "moonlight":500,"amadeus":650,"nomadland":650
+    }
+  }
+];
+
+let deck = [], idx = 0, depth = 0, time = 25, timer = null;
+let sonar = true, active = false, canAdvance = false, suggestion = null, history = [];
+let isMP = false, isHost = false, myId = "p_" + Math.random().toString(36).slice(2, 6), myName = "Diver";
+let players = {}, pc = null, dc = null;
+let memoryLB = [
+  { name: "AbyssWalker", depth: 5600 },
+  { name: "DeepSonar", depth: 4750 },
+  { name: "Nautilus", depth: 3900 },
+  { name: "KrillPro", depth: 3100 }
+];
+
+document.addEventListener("DOMContentLoaded", () => {
+  try { nameInput.value = localStorage.getItem("trench_name") || ""; } catch (e) {}
+  renderLeaderboard();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && canAdvance) { e.preventDefault(); nextRound(); }
+});
+
+function getName() {
+  const n = nameInput.value.trim() || "Diver-" + Math.floor(100 + Math.random() * 900);
+  try { localStorage.setItem("trench_name", n); } catch (e) {}
+  return n;
+}
+
+function copyText(inputId, statusId) {
+  const el = document.getElementById(inputId);
+  el.select();
+  try { navigator.clipboard.writeText(el.value); } catch (e) { document.execCommand("copy"); }
+  document.getElementById(statusId).textContent = "Copied to clipboard!";
+}
+
+// ================= NATIVE ZERO-CDN WEBRTC MULTIPLAYER =================
+async function initHost() {
+  myName = getName(); isMP = true; isHost = true;
+  players = { [myId]: { name: myName, depth: 0 } };
+  mpControls.classList.add("hidden");
+  hostPanel.classList.remove("hidden");
+  statusBadge.textContent = "HOST";
+  renderPlayers();
+
+  pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:google.com" }] });
+  dc = pc.createDataChannel("trench");
+  setupDC(dc);
+
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  await waitIce(pc);
+  hostOfferBox.value = btoa(JSON.stringify(pc.localDescription));
+  hostStatus.textContent = "1. Copy Invite and send it to your friend.";
+}
+
+async function connectHost() {
+  const raw = hostReplyBox.value.trim();
+  if (!raw || !pc) return;
+  try {
+    await pc.setRemoteDescription(JSON.parse(atob(raw)));
+    hostStatus.textContent = "Linking...";
+  } catch (e) {
+    hostStatus.textContent = "Invalid reply code.";
+  }
+}
+
+function initGuest() {
+  myName = getName(); isMP = true; isHost = false;
+  players = { [myId]: { name: myName, depth: 0 } };
+  mpControls.classList.add("hidden");
+  guestPanel.classList.remove("hidden");
+  statusBadge.textContent = "GUEST";
+}
+
+async function connectGuest() {
+  const raw = guestOfferBox.value.trim();
+  if (!raw) return;
+  try {
+    const offer = JSON.parse(atob(raw));
+    pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:google.com" }] });
+    pc.ondatachannel = (e) => { dc = e.channel; setupDC(dc); };
+    await pc.setRemoteDescription(offer);
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    await waitIce(pc);
+    guestReplyBox.value = btoa(JSON.stringify(pc.localDescription));
+    guestStatus.textContent = "Reply generated! Copy & send it back to the host.";
+  } catch (e) {
+    guestStatus.textContent = "Invalid invite code.";
+  }
+}
+
+function waitIce(conn) {
+  return new Promise(res => {
+    if (conn.iceGatheringState === "complete") return res();
+    conn.onicegatheringstatechange = () => { if (conn.iceGatheringState === "complete") res(); };
+    setTimeout(res, 1800);
+  });
+}
+
+function setupDC(channel) {
+  channel.onopen = () => {
+    if (isHost) hostStatus.textContent = "🟢 Friend connected! Click Start Multiplayer Dive.";
+    else guestStatus.textContent = "🟢 Connected to host! Waiting for host to start...";
+    sendNet({ type: "JOIN", id: myId, name: myName });
+  };
+  channel.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === "JOIN" && isHost) {
+      players[msg.id] = { name: msg.name, depth: 0 };
+      renderPlayers();
+      sendNet({ type: "SYNC", players });
+    } else if (msg.type === "SYNC") {
+      players = msg.players;
+      renderPlayers();
+    } else if (msg.type === "START") {
+      deck = msg.deck;
+      beginDive();
+    } else if (msg.type === "SCORE" && isHost) {
+      if (players[msg.id]) players[msg.id].depth = msg.depth;
+      renderPlayers();
+      sendNet({ type: "SYNC", players });
+    }
+  };
+}
+
+function sendNet(obj) {
+  if (dc && dc.readyState === "open") dc.send(JSON.stringify(obj));
+}
+
+function renderPlayers() {
+  const list = Object.values(players).sort((a, b) => b.depth - a.depth);
+  const html = list.map(p => `<div class="lb-item"><span>🤿 ${p.name}</span><b>${p.depth} m</b></div>`).join("");
+  playerListHost.innerHTML = html;
+  liveScoresList.innerHTML = html;
+}
+
+async function launchMultiplayer() {
+  launchBtn.disabled = true;
+  deck = await buildDeck();
+  Object.keys(players).forEach(k => players[k].depth = 0);
+  renderPlayers();
+  sendNet({ type: "SYNC", players });
+  sendNet({ type: "START", deck });
+  launchBtn.disabled = false;
+  beginDive();
+}
+
+// ================= TRIVIA & GAMEPLAY =================
+async function buildDeck() {
+  let generated = [];
+  const usedIds = new Set();
+
+  try {
+    const controller = new AbortController();
+    const tid = setTimeout(() => controller.abort(), 2500);
+    const res = await fetch("https://opentdb.com", { signal: controller.signal });
+    clearTimeout(tid);
+    const data = await res.json();
+    if (data.results) {
+      for (const q of data.results) {
+        const text = (q.category + " " + q.question).toLowerCase();
+        const matchedTopic = TOPICS.find(t => !usedIds.has(t.id) && t.keywords.some(kw => text.includes(kw)));
+        if (matchedTopic) {
+          usedIds.add(matchedTopic.id);
+          const answers = { ...matchedTopic.answers };
+          const txt = document.createElement("textarea");
+          txt.innerHTML = q.correct_answer;
+          const cleanAns = txt.value.toLowerCase().trim();
+          if (cleanAns.length >= 3 && cleanAns.length <= 22 && !/^\d+$/.test(cleanAns) && !answers[cleanAns]) {
+            answers[cleanAns] = 850;
+          }
+          generated.push({ prompt: matchedTopic.prompt, answers });
+        }
+        if (generated.length === 7) break;
+      }
+    }
+  } catch (e) {}
+
+  const remaining = TOPICS.filter(t => !usedIds.has(t.id)).sort(() => Math.random() - 0.5);
+  for (const t of remaining) {
+    if (generated.length >= 7) break;
+    generated.push({ prompt: t.prompt, answers: { ...t.answers } });
+  }
+  return generated;
+}
+
+function editDist(a, b) {
+  const dp = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 0; j <= b.length; j++) dp[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      dp[i][j] = Math.min(dp[i-1][j]+1, dp[i][j-1]+1, dp[i-1][j-1] + (a[i-1]===b[j-1]?0:1));
+    }
+  }
+  return dp[a.length][b.length];
+}
+
+function smartMatch(raw, answers) {
+  const s = raw.trim().toLowerCase();
+  if (!s) return null;
+  if (answers[s]) return { word: s, depth: answers[s], fixed: false };
+  if (s.length < 4) return null;
+
+  let best = null, minD = Infinity;
+  for (const k of Object.keys(answers)) {
+    if (s[0] !== k[0] || Math.abs(s.length - k.length) > 2) continue;
+    const d = editDist(s, k);
+    const maxLen = Math.max(s.length, k.length);
+    if (d <= (k.length >= 7 ? 2 : 1) && (maxLen - d) / maxLen >= 0.75 && d < minD) {
+      minD = d; best = { word: k, depth: answers[k], fixed: true };
+    }
+  }
+  return best;
+}
+
+answerInput.addEventListener("input", () => {
+  if (!active) return;
+  const m = smartMatch(answerInput.value, deck[idx].answers);
+  if (m && m.fixed) {
+    suggestion = m.word;
+    autoPill.textContent = `Did you mean ${m.word.toUpperCase()}? (Tab)`;
+    autoPill.classList.remove("hidden");
+  } else {
+    suggestion = null;
+    autoPill.classList.add("hidden");
+  }
+});
+
+answerInput.addEventListener("keydown", (e) => {
+  if (e.key === "Tab" && suggestion && active) { e.preventDefault(); acceptSuggestion(); }
+});
+
+function acceptSuggestion() {
+  if (!suggestion) return;
+  answerInput.value = suggestion;
+  suggestion = null;
+  autoPill.classList.add("hidden");
+}
+
+async function startSolo() {
+  soloBtn.disabled = true; soloBtn.textContent = "Loading...";
+  isMP = false; myName = getName(); statusBadge.textContent = "SOLO";
+  deck = await buildDeck();
+  soloBtn.disabled = false; soloBtn.textContent = "Solo Dive";
+  beginDive();
+}
+
+function beginDive() {
+  idx = 0; depth = 0; sonar = true; history = [];
+  depthScore.textContent = "0"; sonarBtn.disabled = false;
+  lobbyView.classList.add("hidden"); endView.classList.add("hidden");
+  gameView.classList.remove("hidden");
+  liveScoresBox.classList.toggle("hidden", !isMP);
+  if (isMP) renderPlayers();
+  loadRound();
+}
+
+function loadRound() {
+  active = true; canAdvance = false; time = 25; suggestion = null;
+  roundNum.textContent = idx + 1;
+  promptText.textContent = deck[idx].prompt;
+  answerInput.value = ""; answerInput.disabled = false; diveBtn.disabled = false;
+  autoPill.classList.add("hidden"); hintMsg.textContent = ""; feedbackBox.classList.add("hidden");
+  timerBar.style.width = "100%";
+  answerInput.focus();
+
+  clearInterval(timer);
+  timer = setInterval(() => {
+    time -= 0.1;
+    timerBar.style.width = Math.max(0, (time / 25) * 100) + "%";
+    if (time <= 0) { clearInterval(timer); endRound(null, "Time up"); }
+  }, 100);
+}
+
+function useSonar() {
+  if (!sonar || !active) return;
+  sonar = false; sonarBtn.disabled = true;
+  const rare = Object.entries(deck[idx].answers).filter(([_, d]) => d >= 700);
+  const pick = rare[Math.floor(Math.random() * rare.length)][0];
+  hintMsg.textContent = `Starts with "${pick[0].toUpperCase()}" (${pick.length} letters)`;
+  answerInput.focus();
+}
+
+function submitAnswer(e) {
+  e.preventDefault();
+  if (!active || !answerInput.value.trim()) return;
+  clearInterval(timer);
+  const raw = answerInput.value.trim();
+  endRound(smartMatch(raw, deck[idx].answers), raw);
+}
+
+function endRound(match, raw) {
+  active = false; answerInput.disabled = true; diveBtn.disabled = true; autoPill.classList.add("hidden");
+  const pts = match ? match.depth : 0;
+  depth += pts;
+  depthScore.textContent = depth;
+
+  if (isMP) {
+    players[myId] = { name: myName, depth };
+    renderPlayers();
+    if (isHost) sendNet({ type: "SYNC", players });
+    else sendNet({ type: "SCORE", id: myId, depth });
+  }
+
+  tierText.textContent = pts >= 900 ? "🌟 ONE IN A TRENCH" : pts >= 650 ? "🏮 DEEP CUT"
+                       : pts >= 350 ? "🦑 RARE" : pts > 0 ? "🐟 COMMON" : "⬛ MISSED";
+  gainedText.textContent = `+${pts} m`;
+  noteText.textContent = match
+    ? (match.fixed ? `Autocorrected "${raw}" → ${match.word.toUpperCase()}` : `Accepted: ${match.word.toUpperCase()}`)
+    : `Not recognized (e.g., ${Object.keys(deck[idx].answers)[0].toUpperCase()})`;
+
+  history.push({ prompt: deck[idx].prompt, ans: match ? match.word : "—", pts });
+  feedbackBox.classList.remove("hidden");
+  setTimeout(() => { canAdvance = true; }, 120);
+}
+
+function nextRound() {
+  if (!canAdvance) return;
+  canAdvance = false;
+  idx++;
+  if (idx < deck.length) loadRound();
+  else finishGame();
+}
+
+function finishGame() {
+  gameView.classList.add("hidden");
+  endView.classList.remove("hidden");
+  finalDepth.textContent = `${depth.toLocaleString()} m`;
+  finalRank.textContent = depth >= 5000 ? "👑 TRENCH MASTER" : depth >= 3000 ? "🦑 ABYSSAL DIVER" : "🫧 SURFACE SKIMMER";
+  summaryBox.innerHTML = history.map(h => `<div class="lb-item"><span>${h.prompt} (${h.ans.toUpperCase()})</span><b>+${h.pts}m</b></div>`).join("");
+  saveLeaderboard(myName, depth);
+}
+
+function saveLeaderboard(name, score) {
+  memoryLB.push({ name, depth: score });
+  memoryLB = memoryLB.sort((a, b) => b.depth - a.depth).slice(0, 5);
+  try { localStorage.setItem("trench_lb", JSON.stringify(memoryLB)); } catch (e) {}
+  renderLeaderboard();
+}
+
+function renderLeaderboard() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("trench_lb"));
+    if (Array.isArray(saved)) memoryLB = saved;
+  } catch (e) {}
+  leaderboardList.innerHTML = memoryLB.map((r, i) => `<div class="lb-item"><span>#${i+1} ${r.name}</span><b style="color:var(--gold)">${r.depth.toLocaleString()} m</b></div>`).join("");
+}
+
+function backToLobby() {
+  endView.classList.add("hidden");
+  lobbyView.classList.remove("hidden");
+}
+</script>
+</body>
+</html>
