@@ -78,7 +78,8 @@
     </div>
 
     <div class="box">
-      <div style="font-size:0.8rem; color:var(--accent); font-weight:700; margin-bottom:8px;">🌐 ONLINE MULTIPLAYER (ADGUARD-SAFE)</div>
+      <div style="font-size:0.8rem; color:var(--accent); font-weight:700; margin-bottom:8px;">🌐 ONLINE MULTIPLAYER · INVITE CODE EXCHANGE</div>
+      <div class="small" style="margin-bottom:8px;">Host and guest exchange codes manually. Multiplayer needs HTTPS (GitHub Pages provides this) and a network that allows peer-to-peer connections.</div>
       <div id="mpControls" class="row" style="margin-bottom:0;">
         <button class="btn-ghost" onclick="initHost()" style="flex:1;">Host Room</button>
         <button class="btn-ghost" onclick="initGuest()" style="flex:1;">Join Room</button>
@@ -299,6 +300,12 @@ function copyText(inputId, statusId) {
 
 // ================= NATIVE ZERO-CDN WEBRTC MULTIPLAYER =================
 async function initHost() {
+  if (!window.isSecureContext || typeof RTCPeerConnection === "undefined") {
+    mpControls.classList.add("hidden");
+    hostPanel.classList.remove("hidden");
+    hostStatus.textContent = "Online multiplayer requires a secure HTTPS page and a browser with WebRTC support.";
+    return;
+  }
   myName = getName(); isMP = true; isHost = true;
   players = { [myId]: { name: myName, depth: 0 } };
   mpControls.classList.add("hidden");
@@ -306,7 +313,11 @@ async function initHost() {
   statusBadge.textContent = "HOST";
   renderPlayers();
 
-  pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:google.com" }] });
+  pc = new RTCPeerConnection({ iceServers: [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" }
+  ] });
+  watchConnection(pc, "hostStatus");
   dc = pc.createDataChannel("trench");
   setupDC(dc);
 
@@ -322,13 +333,19 @@ async function connectHost() {
   if (!raw || !pc) return;
   try {
     await pc.setRemoteDescription(JSON.parse(atob(raw)));
-    hostStatus.textContent = "Linking...";
+    hostStatus.textContent = "Reply accepted. Connecting...";
   } catch (e) {
-    hostStatus.textContent = "Invalid reply code.";
+    hostStatus.textContent = "Invalid reply code. Copy the guest's complete reply code and try again.";
   }
 }
 
 function initGuest() {
+  if (!window.isSecureContext || typeof RTCPeerConnection === "undefined") {
+    mpControls.classList.add("hidden");
+    guestPanel.classList.remove("hidden");
+    guestStatus.textContent = "Online multiplayer requires a secure HTTPS page and a browser with WebRTC support.";
+    return;
+  }
   myName = getName(); isMP = true; isHost = false;
   players = { [myId]: { name: myName, depth: 0 } };
   mpControls.classList.add("hidden");
@@ -341,7 +358,11 @@ async function connectGuest() {
   if (!raw) return;
   try {
     const offer = JSON.parse(atob(raw));
-    pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:google.com" }] });
+    pc = new RTCPeerConnection({ iceServers: [
+      { urls: "stun:stun.l.google.com:19302" },
+      { urls: "stun:stun1.l.google.com:19302" }
+    ] });
+    watchConnection(pc, "guestStatus");
     pc.ondatachannel = (e) => { dc = e.channel; setupDC(dc); };
     await pc.setRemoteDescription(offer);
     const answer = await pc.createAnswer();
@@ -350,16 +371,37 @@ async function connectGuest() {
     guestReplyBox.value = btoa(JSON.stringify(pc.localDescription));
     guestStatus.textContent = "Reply generated! Copy & send it back to the host.";
   } catch (e) {
-    guestStatus.textContent = "Invalid invite code.";
+    guestStatus.textContent = "Invalid invite code. Paste the host's complete invite code and try again.";
   }
 }
 
 function waitIce(conn) {
-  return new Promise(res => {
-    if (conn.iceGatheringState === "complete") return res();
-    conn.onicegatheringstatechange = () => { if (conn.iceGatheringState === "complete") res(); };
-    setTimeout(res, 1800);
+  return new Promise(resolve => {
+    if (conn.iceGatheringState === "complete") return resolve();
+    const timeout = setTimeout(finish, 20000);
+    function finish() {
+      clearTimeout(timeout);
+      conn.removeEventListener("icegatheringstatechange", onStateChange);
+      resolve();
+    }
+    function onStateChange() {
+      if (conn.iceGatheringState === "complete") finish();
+    }
+    conn.addEventListener("icegatheringstatechange", onStateChange);
   });
+}
+
+function watchConnection(conn, statusId) {
+  const status = document.getElementById(statusId);
+  conn.onconnectionstatechange = () => {
+    if (conn.connectionState === "failed") {
+      status.textContent = "Connection failed. Try another network; some networks require a TURN relay.";
+    } else if (conn.connectionState === "disconnected") {
+      status.textContent = "Connection interrupted; waiting to reconnect...";
+    } else if (conn.connectionState === "connecting") {
+      status.textContent = "Connecting...";
+    }
+  };
 }
 
 function setupDC(channel) {
